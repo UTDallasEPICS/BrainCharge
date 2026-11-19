@@ -27,6 +27,7 @@ def main() -> None:
 
     audio_config = config.get("audio", {})
     vision_config = config.get("vision", {})
+    webapp_config = config.get("webapp", {})
 
     language_dir = Path("languageFiles") / config.get("language", "en")
     with (language_dir / "config.json").open("r", encoding="utf-8") as file:
@@ -63,8 +64,8 @@ def main() -> None:
         )
 
         webapp = WebAppEvents(
-            url="",
-            token="",
+            url=webapp_config.get("url"),
+            token=webapp_config.get("token"),
         )
 
         orchestrator = Orchestrator(

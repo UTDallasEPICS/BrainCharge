@@ -10,6 +10,7 @@ state and expression are re-sent periodically so the face resyncs once it's back
 
 Uses only the standard library (urllib), so no extra dependency is needed.
 """
+from logging import warning
 import json
 import time
 import uuid
@@ -51,7 +52,11 @@ class WebAppEvents:
     Call ``close()`` on shutdown to flush pending messages and stop the thread.
     """
 
-    def __init__(self, url: str, token: str) -> None:
+    def __init__(self,token: str, url: str = "http://127.0.0.1:3001/api/nano/event") -> None:
+        if not token or token == "change-me":
+            warning("[WEBAPP] Web app token is not set.\n"
+                    "Face events will be rejected until it matches NANO_TOKEN in backend/.env")
+
         self._url = url
         self._token = token
         # self._queue: queue.Queue[dict[str, Any] | None] = queue.Queue(maxsize=QUEUE_SIZE)

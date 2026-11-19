@@ -234,6 +234,12 @@ class WebappWorker(Worker):
         self._sync_interval = resync_interval
         super().__init__(webapp_service, event_queue)
 
+    def set_state(self, new_state:State) -> None:
+        self._command_queue.put(Message("SEND_STATE", new_state))
+
+    def change_expression(self, new_expression):
+        self._command_queue.put(Message("SEND_EXPRESSION", new_expression))
+
     def _run(self) -> None:
 
         while True:
@@ -249,10 +255,10 @@ class WebappWorker(Worker):
 
             # Processing command
             match command.type:
-                case "SET_STATE":
-                    self._service.set_state(command.payload)
-                case "SET_EXPRESSION":
-                    self._service.set_expression(command.payload)
+                case "SEND_STATE":
+                    self._service.send_state(command.payload)
+                case "SEND_EXPRESSION":
+                    self._service.send_state(command.payload)
 
             # while True:
             #     try:
@@ -413,7 +419,7 @@ class Orchestrator:
                 print("[Orchestrator-Sleep] Awaiting wake word...")
                 self.audio_worker.listen()
 
-
+        self.webapp_worker.set_state(new_state)
         return False
 
     # def audio_service_loop(self):
