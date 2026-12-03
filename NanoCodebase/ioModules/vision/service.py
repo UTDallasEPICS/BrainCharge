@@ -10,7 +10,7 @@ from typing import Any, Tuple
 from .facial_recognition.camera import open_camera, read_latest_frame
 from .facial_recognition.engine import FaceRecognitionEngine
 from .emotion_classification import EmotionClassifier
-from .movement_detection.movement_controller import MovementController
+from .movement_detection.distance_tracker import DistanceTracker
 
 from . import backend
 
@@ -59,7 +59,7 @@ class VisionService:
         self.emotion_classifier = EmotionClassifier()
         self.current_emotions = None
 
-        self.movement_controller = MovementController()
+        self.movement_controller = DistanceTracker()
         self.current_distance = None
 
         self.test_mode = test_mode
@@ -133,7 +133,7 @@ class VisionService:
             display = self.engine.annotate_face(bgr_frame, recognition.bbox, label)
             cv2.imshow(self.window, display)
 
-        cv2.waitKey(self.capture_delay)
+            cv2.pollKey()
 
     """
     Return the emotion inference of the last frame captured by the robot's camera.

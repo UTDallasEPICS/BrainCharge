@@ -98,7 +98,6 @@ class VisionWorker(Worker):
         self._command_queue.put(Message("GET"))
 
     def _run(self):
-        import cv2  # TODO: remove this import after pollKey has been implemented in vision to update the UI
         enabled = False
         next_frame = monotonic()    # https://salivity.github.io/python/article/python-time-time-vs-monotonic-vs-perf-counter
         interval = 1 / self.frames_per_second
@@ -116,8 +115,8 @@ class VisionWorker(Worker):
             except Empty:
                 # If we get empty, that means timeout has occurred & we need to capture a new frame
                 self._service.capture_frame()
-                cv2.pollKey()   # TODO: remove this import after pollKey has been implemented in vision to update the UI
-                self._event_queue.put(Message("EMOTION", self._service.get_latest_inference()))
+                self._event_queue.put(Message("EMOTION", self._service.get_emotion_inference()))
+                self._event_queue.put(Message("DISTANCE", self._service.get_movement_inference()))
 
                 next_frame = max(next_frame + interval, monotonic())
                 continue
@@ -351,6 +350,10 @@ class Orchestrator:
 
                     case (State.ACTIVE, "EMOTION"):
                         # TODO: Forward emotion
+                        pass
+                    case (State.ACTIVE, "DISTANCE"):
+                        # distance = event.payload
+                        # move_toward_user(distance.x, distance.y, distance.z)
                         pass
                     # endregion
 

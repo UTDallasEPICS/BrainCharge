@@ -14,7 +14,7 @@ vision_service = VisionService(platform.system(), config.get("vision"), models_p
 vision_service.start_capture()
 
 for i in range(100):
-    vision_service.capture_frame(emotion_inference = True, user = "Test")
+    vision_service.capture_frame(emotion_inference = True, user = "Ankit")
     inference = vision_service.get_emotion_inference()
     print(inference)
 

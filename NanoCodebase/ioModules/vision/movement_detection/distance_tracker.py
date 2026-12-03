@@ -6,7 +6,7 @@ import numpy as np
 from ultralytics import YOLO
 from cv2 import resize, INTER_LINEAR
 
-class MovementController:
+class DistanceTracker:
     def __init__(
         self,
         depth_model = "yolo26n-depth-calibrated.pt",

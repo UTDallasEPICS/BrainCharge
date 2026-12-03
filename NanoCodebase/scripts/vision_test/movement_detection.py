@@ -15,7 +15,7 @@ vision_service.start_capture()
 
 distances = []
 for i in range(100):
-    vision_service.capture_frame(movement_inference = True, user = "Test")
+    vision_service.capture_frame(movement_inference = True, user = "Ankit")
     inference = vision_service.get_movement_inference()
     distances.append(inference)
     print(f"({inference[0]} m, {inference[1]} m, {inference[2]} m)")
