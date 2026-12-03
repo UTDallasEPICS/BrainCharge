@@ -75,7 +75,7 @@ def main() -> None:
             webapp_service=webapp,
         )
 
-        orchestrator.startup()
+    orchestrator.startup()
 
 
     # temp_parent = (

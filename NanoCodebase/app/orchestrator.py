@@ -18,6 +18,7 @@ from typing import Any, final
 from abc import ABC, abstractmethod
 
 # Component imports
+from ConversationModules.LLM.module import LLMModule
 from ioModules.audio import AudioService
 from ioModules.vision import VisionService
 # from conversationModules.llm.module import LLMModule
