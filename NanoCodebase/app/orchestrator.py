@@ -336,7 +336,7 @@ class Orchestrator:
 
                     # region Sleep
                     case (State.SLEEPING, "TRANSCRIPT"):
-                        print(event.payload.strip().casefold(), self.wakeWords)
+                        # print(event.payload.strip().casefold(), self.wakeWords)
                         if event.payload.strip(" .,!?").casefold() in self.wakeWords:
                             # Speak greeting (which will trigger speach finished and then trigger state change)
                             self.audio_worker.speak(self.language["greeting"])
@@ -348,15 +348,20 @@ class Orchestrator:
 
                     # region Active
                     case (State.ACTIVE, "TRANSCRIPT"):
-                        # TODO: Process transcript with LLM
-                        # Resume listening
                         if event.payload.strip(" .,!?").casefold() in self.sleepWords:
                             # Speak greeting (which will trigger speach finished and then trigger state change)
-                            self.audio_worker.speak(self.language["greeting"])
+                            self.audio_worker.speak(self.language["shutdown"])
+                            self.change_state(State.SLEEPING)
+                        else:
+                            # TODO: Process transcript with conversation service
+                            # self.audio_worker.listen()
+                            self.audio_worker.speak("Placeholder speach") # TODO: Change to speak conversation output
+                            continue
+                    case (State.ACTIVE, "SPEECH_FINISHED"):
                         self.audio_worker.listen()
 
                     case (State.ACTIVE, "EMOTION"):
-                        # TODO: Forward emotion
+                        # TODO: Forward emotion to conversation worker
                         pass
                     # endregion
 
@@ -393,7 +398,6 @@ class Orchestrator:
             #             case "EMOTION":
             #                 # Forward emotion to relevant services
             #                 pass
-
 
     def change_state(self, new_state: State)-> bool:
         """Changes the currently active state
