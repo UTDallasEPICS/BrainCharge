@@ -1,6 +1,9 @@
 import "dotenv/config";
 import cors from "cors";
 import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import { ensureAuthDatabase } from "./migrate-auth.js";
@@ -20,9 +23,14 @@ const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || "127.0.0.1";
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 
+// Built frontend (reactApp/frontend/dist). Used on Jetson so one process serves API + face UI.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const FRONTEND_DIST = path.resolve(__dirname, "../frontend/dist");
+const SERVE_FRONTEND = fs.existsSync(path.join(FRONTEND_DIST, "index.html"));
+
 app.use(
   cors({
-    origin: [CLIENT_ORIGIN, "http://127.0.0.1:5173"],
+    origin: [CLIENT_ORIGIN, "http://127.0.0.1:5173", "http://127.0.0.1:3001"],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     credentials: true,
   })
@@ -139,10 +147,28 @@ app.delete("/api/events/:eventId", requireAuth, async (req, res) => {
 
 await ensureAuthDatabase();
 
+// --- Production / Jetson: serve the built SPA after all /api routes ---
+// Kiosk Chromium can open http://127.0.0.1:3001/ and get face mode + /api on the same origin.
+if (SERVE_FRONTEND) {
+  app.use(express.static(FRONTEND_DIST));
+  // SPA fallback: non-API paths return index.html so client routing / PWA still work.
+  app.get("*", (req, res, next) => {
+    if (req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(FRONTEND_DIST, "index.html"));
+  });
+}
+
 const server = app.listen(PORT, HOST, () => {
   console.log(`Calendar API running at http://${HOST}:${PORT}`);
   console.log(`Health check: http://${HOST}:${PORT}/api/health`);
   console.log(`Auth routes: http://${HOST}:${PORT}/api/auth/*`);
+  if (SERVE_FRONTEND) {
+    console.log(`Frontend (dist): http://${HOST}:${PORT}/`);
+  } else {
+    console.log(
+      `Frontend dist not found at ${FRONTEND_DIST} (run: cd ../frontend && npm run build)`
+    );
+  }
 });
 
 server.on("error", (error) => {

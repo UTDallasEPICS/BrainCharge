@@ -1,0 +1,38 @@
+# Systemd unit: BrainCharge Express API (+ optional SPA from frontend/dist).
+#
+# Install (as root, after editing User=/WorkingDirectory=):
+#   sudo cp deploy/systemd/braincharge-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now braincharge-web.service
+#
+# Pair with deploy/systemd/braincharge-face-kiosk.service (or desktop autostart)
+# so the display opens only after this service is healthy.
+
+[Unit]
+Description=BrainCharge web API (calendar + nano face events)
+# Wait for network stack so localhost binds reliably after boot.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# --- EDIT these two paths/user for your Jetson install ---
+User=jetson
+WorkingDirectory=/home/jetson/BrainCharge/reactApp/backend
+Environment=NODE_ENV=production
+# Same-origin kiosk: browser opens :3001, CORS/auth URLs must match.
+Environment=HOST=127.0.0.1
+Environment=PORT=3001
+Environment=CLIENT_ORIGIN=http://127.0.0.1:3001
+Environment=BETTER_AUTH_URL=http://127.0.0.1:3001
+# Load secrets (GOOGLE_*, BETTER_AUTH_SECRET, etc.) from a root-readable env file:
+EnvironmentFile=-/etc/braincharge/web.env
+# Ensure node is on PATH for non-login services (nvm users: put full path in ExecStart).
+ExecStart=/usr/bin/node index.js
+Restart=on-failure
+RestartSec=3
+# Give Node time to migrate SQLite + listen before dependents start.
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

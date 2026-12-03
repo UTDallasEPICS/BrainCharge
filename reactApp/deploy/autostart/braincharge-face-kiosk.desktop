@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BrainCharge Face Kiosk
+Comment=Open BrainCharge face UI fullscreen after the web API is healthy
+# Desktop Environments (GNOME/XFCE/etc.) run this after graphical login.
+# Install: cp to ~/.config/autostart/ and ensure scripts are executable.
+Exec=/home/jetson/BrainCharge/reactApp/scripts/launch-face-kiosk.sh
+X-GNOME-Autostart-enabled=true
+Terminal=false
+Categories=Utility;

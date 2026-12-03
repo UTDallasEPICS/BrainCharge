@@ -1,0 +1,33 @@
+# User-level systemd unit: open Chromium kiosk once the web API is healthy.
+#
+# Prefer installing as a *user* service so it has access to the graphical session:
+#   mkdir -p ~/.config/systemd/user
+#   cp deploy/systemd/braincharge-face-kiosk.service ~/.config/systemd/user/
+#   # Edit ExecStart path if your clone is not under ~/BrainCharge
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now braincharge-face-kiosk.service
+#   # Linger so user services start at boot even before login (optional):
+#   sudo loginctl enable-linger "$USER"
+#
+# Alternative: use deploy/autostart/braincharge-face-kiosk.desktop with the
+# desktop environment's autostart folder (~/.config/autostart/).
+
+[Unit]
+Description=BrainCharge face UI Chromium kiosk
+# Order after the system web service when both run on the same machine.
+After=graphical-session.target braincharge-web.service
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+Environment=DISPLAY=:0
+# XAUTHORITY is often ~/.Xauthority; leave default if your DE sets it.
+Environment=BRAINCHARGE_APP_URL=http://127.0.0.1:3001/
+Environment=BRAINCHARGE_HEALTH_URL=http://127.0.0.1:3001/api/health
+# --- EDIT path to match your clone ---
+ExecStart=/home/jetson/BrainCharge/reactApp/scripts/launch-face-kiosk.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

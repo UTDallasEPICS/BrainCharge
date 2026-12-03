@@ -97,6 +97,16 @@ Checks:
 ```
 reactApp/
 ├── README.md                 # This file (canonical webapp docs)
+├── docs/
+│   └── JETSON_AUTOSTART.md   # Boot → API → Chromium kiosk
+├── deploy/
+│   ├── systemd/              # braincharge-web + face-kiosk units
+│   └── autostart/            # .desktop kiosk fallback
+├── scripts/
+│   ├── wait-for-health.mjs   # Poll /api/health before opening browser
+│   ├── wait-for-health.test.mjs
+│   ├── launch-face-kiosk.sh  # Health wait + Chromium --kiosk
+│   └── install-jetson-autostart.sh
 ├── frontend/
 │   ├── src/
 │   │   ├── api/calendar.js   # Calendar API client
@@ -108,7 +118,7 @@ reactApp/
 │   ├── vite.config.js        # Dev proxy /api → :3001 + PWA
 │   └── package.json
 └── backend/
-    ├── index.js              # Express entry
+    ├── index.js              # Express entry (+ serves frontend/dist when present)
     ├── auth.js               # Better Auth
     ├── calendar.js           # Google Calendar
     ├── nanoLink/             # Face event protocol + SSE hub
@@ -438,12 +448,32 @@ Backend must listen on `127.0.0.1:3001`. Restart frontend after proxy/port chang
 
 ---
 
+## Jetson autostart (face on HDMI)
+
+Boot sequence on the robot display:
+
+1. `braincharge-web.service` starts Express on `127.0.0.1:3001`
+2. `launch-face-kiosk.sh` waits for `/api/health`
+3. Chromium opens `http://127.0.0.1:3001/` in kiosk mode (SPA served from `frontend/dist`)
+
+```bash
+cd reactApp
+./scripts/install-jetson-autostart.sh --user jetson --repo /home/jetson/BrainCharge
+node scripts/wait-for-health.test.mjs   # launcher unit tests
+```
+
+Full guide: [docs/JETSON_AUTOSTART.md](docs/JETSON_AUTOSTART.md).
+
+For kiosk same-origin mode set `CLIENT_ORIGIN` and `BETTER_AUTH_URL` to `http://127.0.0.1:3001` (see systemd unit / `/etc/braincharge/web.env`).
+
+---
+
 ## Production notes
 
 - Deploy backend with env vars / secrets (do not commit `service-account.json`)
-- Set `BETTER_AUTH_URL` + `CLIENT_ORIGIN` to the public frontend HTTPS URL
-- Build frontend with `VITE_API_URL` pointing at the API
-- Use HTTPS; rotate `BETTER_AUTH_SECRET` and `NANO_TOKEN` for production
+- Set `BETTER_AUTH_URL` + `CLIENT_ORIGIN` to the public frontend HTTPS URL (or `http://127.0.0.1:3001` for Jetson kiosk)
+- Build frontend (`npm run build`); Express serves `frontend/dist` when present. For a split host, set `VITE_API_URL` at build time instead
+- Use HTTPS on public deployments; rotate `BETTER_AUTH_SECRET` and `NANO_TOKEN`
 - `dist/` never includes the service account key
 
 ---
