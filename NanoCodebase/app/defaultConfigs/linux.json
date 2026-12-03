@@ -20,5 +20,10 @@
     "enabled": true,
     "url": "http://127.0.0.1:3001/api/nano/event",
     "token": "change-me"
+  },
+
+  "movement": {
+    "enabled": false,
+    "max_position_age_seconds": 0.5
   }
 }

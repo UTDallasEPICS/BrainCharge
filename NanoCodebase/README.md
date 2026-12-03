@@ -20,6 +20,21 @@ For full robot deployment on NVIDIA Jetson Orin Nano, see [JETSON_SETUP.md](docs
 
 ---
 
+## Movement worker (opt-in)
+
+Set `"movement": {"enabled": true}` in `userConfig.json` to start the background
+movement worker. Vision code must publish a calibrated `(x, y, z)` target in
+metres with `vision_service.publish_target_position((x, y, z))`; pass `None`
+when there is no target. The worker calls the controller for fresh positions
+and stops the motors when the latest position is older than
+`max_position_age_seconds` (default `0.5`). Movement remains disabled in the
+default configs; enabling it requires the robot's Jetson GPIO hardware.
+
+The current vision service does not yet calculate this 3D position, so movement
+will remain stopped until a vision producer publishes one.
+
+---
+
 ## Prerequisites
 
 Install these before starting:

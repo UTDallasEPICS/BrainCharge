@@ -8,6 +8,7 @@ import shutil
 from app.orchestrator import Orchestrator
 from ioModules.audio import AudioService
 from ioModules.vision import VisionService
+from movement.service import MovementService
 
 def main() -> None:
     """
@@ -59,13 +60,31 @@ def main() -> None:
         test_mode=False,
     )
 
+    movement_config = config.get("movement", {})
+    movement = None
+    if movement_config.get("enabled", False):
+        movement = MovementService(
+            position_provider=vision.get_latest_target_position,
+            max_position_age_seconds=float(
+                movement_config.get("max_position_age_seconds", 0.5)
+            ),
+        )
+
     orchestrator = Orchestrator(
         language=language_phrases,
         audio_service=audio,
         vision_service=vision,
+        movement_service=movement,
     )
 
-    orchestrator.startup()
+    try:
+        orchestrator.startup()
+        while orchestrator.audio_thread is not None and orchestrator.audio_thread.is_alive():
+            orchestrator.audio_thread.join(timeout=0.5)
+    except KeyboardInterrupt:
+        print("[MAIN] Shutting down...")
+    finally:
+        orchestrator.shutdown()
 
 if __name__ == "__main__":
     main()

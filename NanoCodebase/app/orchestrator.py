@@ -12,6 +12,7 @@ Services perform work while the orchestrator decides when that work should occur
 from ConversationModules.LLM.module import LLMModule
 from ioModules.audio import AudioService
 from ioModules.vision import VisionService
+from movement.service import MovementService
 
 # Python imports
 import threading
@@ -35,10 +36,13 @@ class Orchestrator:
         self,
         language: dict[str, Any],
         audio_service: AudioService,
-        vision_service: VisionService
+        vision_service: VisionService,
+        movement_service: MovementService | None = None,
     ) -> None:
         self.audio_service = audio_service
-        self.audio_thread = None
+        self.audio_thread: threading.Thread | None = None
+        self.vision_thread: threading.Thread | None = None
+        self.vision_thread_stop_event = threading.Event()
         self.state = State.SLEEPING
         self.language = language
 
@@ -51,8 +55,7 @@ class Orchestrator:
         self.sleep_words = tuple(word.casefold() for word in sleep_words)
 
         self.vision_service = vision_service
-        self.vision_thread = None
-        self.vision_thread_stop_event = threading.Event()
+        self.movement_service = movement_service
 
     def audio_service_loop(self):
         # This is somewhat ugly, need to come in and remove some indenting to make this look cleaner but that's
@@ -98,31 +101,39 @@ class Orchestrator:
                         self.audio_service.speak(reply)
 
     def vision_service_loop(self, user: str, frames_per_second: float):
-        self.vision_service.start_capture()
+        capture_started = False
+        try:
+            self.vision_service.start_capture()
+            capture_started = True
 
-        if frames_per_second is None:
-            interval = 1 / self.vision_service.frames_per_second
-        else:
-            interval = 1 / frames_per_second
+            if frames_per_second is None:
+                interval = 1 / self.vision_service.frames_per_second
+            else:
+                interval = 1 / frames_per_second
 
-        while not self.vision_thread_stop_event.is_set():
-            self.vision_service.capture_frame(user)
-            self.vision_service.delay_capture(int(interval * 1000))
-
-        self.vision_service.stop_capture()
-        self.vision_thread_stop_event.clear()
+            while not self.vision_thread_stop_event.is_set():
+                self.vision_service.capture_frame(user)
+                self.vision_service.delay_capture(int(interval * 1000))
+        finally:
+            if capture_started:
+                self.vision_service.stop_capture()
 
     """
     Main control loop
     """
     def startup(self):
+        self.vision_thread_stop_event.clear()
         self.audio_thread = threading.Thread(target=self.audio_service_loop)
         self.vision_thread = threading.Thread(target=self.vision_service_loop, args = ("Test", 2))
 
         self.audio_thread.start()
         self.vision_thread.start()
+        if self.movement_service is not None:
+            self.movement_service.start()
 
     def shutdown(self):
+        if self.movement_service is not None:
+            self.movement_service.stop()
         self.shutdown_vision_service()
         self.shutdown_audio_service()
 

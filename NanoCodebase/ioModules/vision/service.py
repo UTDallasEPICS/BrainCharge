@@ -4,8 +4,11 @@ High-level vision services.
 
 import cv2
 from pathlib import Path
+import math
+import threading
+import time
 from warnings import warn
-from typing import Any
+from typing import Any, Sequence
 
 from .facial_recognition.camera import open_camera, read_latest_frame
 from .facial_recognition.engine import FaceRecognitionEngine
@@ -42,6 +45,9 @@ class VisionService:
 
         self.emotion_classifier = EmotionClassifier()
         self.current_emotions = None
+        self._position_lock = threading.Lock()
+        self._latest_target_position: tuple[float, float, float] | None = None
+        self._target_position_updated_at: float | None = None
 
         self.test_mode = test_mode
         if test_mode:
@@ -107,6 +113,39 @@ class VisionService:
     """
     def get_latest_inference(self):
         return self.current_emotions
+
+    def publish_target_position(self, position: Sequence[float] | None) -> None:
+        """Publish the latest calibrated (x, y, z) target position, or clear it."""
+        normalized_position = None
+        if position is not None:
+            if len(position) != 3:
+                raise ValueError("Target position must contain exactly three coordinates")
+            normalized_position = tuple(float(value) for value in position)
+            if not all(math.isfinite(value) for value in normalized_position):
+                raise ValueError("Target position coordinates must be finite")
+
+        with self._position_lock:
+            self._latest_target_position = normalized_position
+            self._target_position_updated_at = (
+                time.monotonic() if normalized_position is not None else None
+            )
+
+    def get_latest_target_position(
+        self, max_age_seconds: float
+    ) -> tuple[float, float, float] | None:
+        """Return a fresh position, or None when no usable target is available."""
+        if not math.isfinite(max_age_seconds) or max_age_seconds < 0:
+            raise ValueError("Maximum target position age must be finite and non-negative")
+
+        with self._position_lock:
+            position = self._latest_target_position
+            updated_at = self._target_position_updated_at
+
+        if position is None or updated_at is None:
+            return None
+        if time.monotonic() - updated_at > max_age_seconds:
+            return None
+        return position
 
     def delay_capture(self, delay: int):
         cv2.waitKey(delay)
