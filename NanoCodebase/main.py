@@ -67,14 +67,13 @@ def main() -> None:
             token="",
         )
 
-        orchestrator = Orchestrator(
-            language=language_phrases,
-            audio_service=audio,
-            vision_service=vision,
-            webapp_service=webapp,
-        )
+    orchestrator = Orchestrator(
+        language=language_phrases,
+        audio_service=audio,
+        vision_service=vision,
+    )
 
-        orchestrator.startup()
+    orchestrator.startup()
 
 
     # temp_parent = (
