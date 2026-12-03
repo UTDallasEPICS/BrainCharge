@@ -13,8 +13,8 @@
 import time
 import Jetson.GPIO as GPIO
 
-TARGET_Y = 100
-Y_TOLERANCE = 5
+TARGET_Y = 1.0
+Y_TOLERANCE = 0.05
 X_TOLERANCE = 0.02
 Z_TOLERANCE = 0.02
 
@@ -151,6 +151,7 @@ def move_toward_user(x, y, z):
         else:
             turn_right(TURN_SPEED)
         in_position = False
+        # and DRIVE_ENABLED
     elif abs(y - TARGET_Y) > Y_TOLERANCE:
         if y > TARGET_Y:
             go_forward(FORWARD_SPEED)

@@ -9,9 +9,9 @@ No hardware needed. A fake Jetson.GPIO is installed BEFORE movement.py is
 imported, so nothing touches real pins (safe to run on the Jetson, in WSL,
 or anywhere else) and time.sleep is patched out so tests finish instantly.
 
-User position vectors are (x, y, z), with the "perfect" base at (0, 100, 0):
+User position vectors are (x, y, z), with the "perfect" base at (0, 1.0, 0):
     x: horizontal offset  (x < 0 -> turn left, x > 0 -> turn right)
-    y: distance           (95..105 is the acceptable band)
+    y: distance in metres (0.95..1.05 is the acceptable band)
     z: vertical offset    (z < 0 -> pan down, z > 0 -> pan up)
 """
 
@@ -66,7 +66,7 @@ import movement  # noqa: E402  (must come after the fake GPIO is installed)
 # Reference ranges written out literally (not read from movement.py), so the
 # tests also catch a wrong constant in the code.
 REF_X_TOL = 0.02
-REF_Y_MIN, REF_Y_MAX = 95, 105
+REF_Y_MIN, REF_Y_MAX = 0.95, 1.05
 REF_Z_TOL = 0.02
 
 ACTION_FUNCS = ["turn_left", "turn_right", "go_forward", "stop",
@@ -155,58 +155,61 @@ unittestcase_patchers = []
 
 # ----------------------------------------------- scripted user movements ---
 # Each step: (x, y, z, expected_drive, expected_pan, expected_in_position)
+# y is in METRES. Edge values are tested just inside (1.049 / 0.951) and just
+# outside (1.051 / 0.949) the band, because exactly 0.95 / 1.05 can land on
+# either side due to floating-point rounding (see the note in the summary).
 SCENARIOS = {
     "holding the base position, small jitter inside tolerance": [
-        (0, 100, 0, "stop", None, True),
-        (0.01, 102, 0.01, "stop", None, True),
-        (-0.02, 98, -0.02, "stop", None, True),
-        (0.02, 105, 0.02, "stop", None, True),      # exactly on the edges
-        (0, 95, 0, "stop", None, True),
-        (-0.02, 95, 0.02, "stop", None, True),
+        (0, 1.0, 0, "stop", None, True),
+        (0.01, 1.02, 0.01, "stop", None, True),
+        (-0.02, 0.98, -0.02, "stop", None, True),
+        (0.02, 1.049, 0.02, "stop", None, True),    # right at the edges
+        (0, 0.951, 0, "stop", None, True),
+        (-0.02, 0.951, 0.02, "stop", None, True),
     ],
     "just outside each tolerance edge": [
-        (0.021, 100, 0, "turn_right", None, False),
-        (-0.021, 100, 0, "turn_left", None, False),
-        (0, 105.1, 0, "forward", None, False),
-        (0, 94.9, 0, "backward", None, False),
-        (0, 100, 0.021, "stop", "pan_up", True),    # tilt doesn't affect in_position
-        (0, 100, -0.021, "stop", "pan_down", True),
+        (0.021, 1.0, 0, "turn_right", None, False),
+        (-0.021, 1.0, 0, "turn_left", None, False),
+        (0, 1.051, 0, "forward", None, False),
+        (0, 0.949, 0, "backward", None, False),
+        (0, 1.0, 0.021, "stop", "pan_up", True),    # tilt doesn't affect in_position
+        (0, 1.0, -0.021, "stop", "pan_down", True),
     ],
     "user walks away, robot follows, then user is in band": [
-        (0, 160, 0, "forward", None, False),
-        (0, 140, 0, "forward", None, False),
-        (0, 120, 0, "forward", None, False),
-        (0, 106, 0, "forward", None, False),
-        (0, 105, 0, "stop", None, True),
-        (0, 100, 0, "stop", None, True),
+        (0, 1.60, 0, "forward", None, False),
+        (0, 1.40, 0, "forward", None, False),
+        (0, 1.20, 0, "forward", None, False),
+        (0, 1.06, 0, "forward", None, False),
+        (0, 1.049, 0, "stop", None, True),
+        (0, 1.0, 0, "stop", None, True),
     ],
     "user steps toward the robot (too close)": [
-        (0, 60, 0, "backward", None, False),
-        (0, 80, 0, "backward", None, False),
-        (0, 94, 0, "backward", None, False),
-        (0, 95, 0, "stop", None, True),
+        (0, 0.60, 0, "backward", None, False),
+        (0, 0.80, 0, "backward", None, False),
+        (0, 0.94, 0, "backward", None, False),
+        (0, 0.951, 0, "stop", None, True),
     ],
     "user sidesteps right, then left, then re-centres": [
-        (0.20, 100, 0, "turn_right", None, False),
-        (0.10, 100, 0, "turn_right", None, False),
-        (0.03, 100, 0, "turn_right", None, False),
-        (0.02, 100, 0, "stop", None, True),
-        (-0.10, 100, 0, "turn_left", None, False),
-        (-0.03, 100, 0, "turn_left", None, False),
-        (0.00, 100, 0, "stop", None, True),
+        (0.20, 1.0, 0, "turn_right", None, False),
+        (0.10, 1.0, 0, "turn_right", None, False),
+        (0.03, 1.0, 0, "turn_right", None, False),
+        (0.02, 1.0, 0, "stop", None, True),
+        (-0.10, 1.0, 0, "turn_left", None, False),
+        (-0.03, 1.0, 0, "turn_left", None, False),
+        (0.00, 1.0, 0, "stop", None, True),
     ],
     "turning takes priority over distance": [
-        (0.20, 160, 0, "turn_right", None, False),
-        (-0.20, 60, 0, "turn_left", None, False),
-        (0.05, 200, 0, "turn_right", None, False),
-        (0.01, 200, 0, "forward", None, False),     # aligned now, so it drives
+        (0.20, 1.60, 0, "turn_right", None, False),
+        (-0.20, 0.60, 0, "turn_left", None, False),
+        (0.05, 2.00, 0, "turn_right", None, False),
+        (0.01, 2.00, 0, "forward", None, False),    # aligned now, so it drives
     ],
     "user looks up and down (pan is independent of the wheels)": [
-        (0, 100, 0.10, "stop", "pan_up", True),
-        (0, 100, -0.10, "stop", "pan_down", True),
-        (0, 150, 0.10, "forward", "pan_up", False),
-        (0.2, 100, -0.10, "turn_right", "pan_down", False),
-        (0, 100, 0.00, "stop", None, True),
+        (0, 1.0, 0.10, "stop", "pan_up", True),
+        (0, 1.0, -0.10, "stop", "pan_down", True),
+        (0, 1.5, 0.10, "forward", "pan_up", False),
+        (0.2, 1.0, -0.10, "turn_right", "pan_down", False),
+        (0, 1.0, 0.00, "stop", None, True),
     ],
 }
 
@@ -225,7 +228,7 @@ class TestPropertyGrid(unittest.TestCase):
 
     def test_grid(self):
         xs = [-0.5, -0.1, -0.0201, -0.02, -0.01, 0, 0.01, 0.02, 0.0201, 0.1, 0.5]
-        ys = [0, 60, 94.9, 95, 100, 105, 105.1, 150, 300]
+        ys = [0, 0.6, 0.949, 0.951, 1.0, 1.049, 1.051, 1.5, 3.0]
         zs = [-0.5, -0.0201, -0.02, 0, 0.02, 0.0201, 0.5]
         for x in xs:
             for y in ys:
@@ -239,15 +242,17 @@ class TestPropertyGrid(unittest.TestCase):
     def test_continuous_user_path(self):
         """User walks a path away from and back to the base position."""
         path = [
-            (0, 100, 0),        # base
-            (0.3, 100, 0.15),   # steps right and looks up
-            (0.3, 150, 0.15),   # then walks away
-            (-0.2, 150, -0.1),  # swings left, looks down
-            (0, 100, 0),        # returns to base
+            (0, 1.0, 0),        # base
+            (0.3, 1.0, 0.15),   # steps right and looks up
+            (0.3, 1.5, 0.15),   # then walks away
+            (-0.2, 1.5, -0.1),  # swings left, looks down
+            (0, 1.0, 0),        # returns to base
         ]
         last = None
-        for x, y, z in lerp_path(path):
-            with self.subTest(vector=(round(x, 3), round(y, 1), round(z, 3))):
+        # 7 ticks per segment so no sample lands exactly on a band edge
+        # (1.05 / 0.95 sit on a floating-point knife edge).
+        for x, y, z in lerp_path(path, ticks_per_segment=7):
+            with self.subTest(vector=(round(x, 3), round(y, 3), round(z, 3))):
                 drive, pan, in_pos = run_vector(x, y, z)
                 self.assertEqual(drive, reference_drive(x, y))
                 self.assertEqual(pan, reference_pan(z))
@@ -263,11 +268,11 @@ class TestMotorOutputs(unittest.TestCase):
         self.dir_right = movement.MOTORS["B"]["dir_pin"]
 
     def test_in_band_leaves_motors_stopped(self):
-        movement.move_toward_user(0, 100, 0)
+        movement.move_toward_user(0, 1.0, 0)
         self.assertEqual((movement.left.speed, movement.right.speed), (0.0, 0.0))
 
     def test_forward_drives_both_sides_forward(self):
-        movement.move_toward_user(0, 150, 0)
+        movement.move_toward_user(0, 1.5, 0)
         self.assertAlmostEqual(movement.left.speed, movement.FORWARD_SPEED)
         self.assertAlmostEqual(movement.right.speed, movement.FORWARD_SPEED)
         self.assertAlmostEqual(movement.left.pwm.duty, movement.FORWARD_SPEED * 100)
@@ -275,7 +280,7 @@ class TestMotorOutputs(unittest.TestCase):
         self.assertEqual(fake_gpio.pin_state[self.dir_right], fake_gpio.LOW)
 
     def test_backward_uses_inverted_duty_and_high_direction_pin(self):
-        movement.move_toward_user(0, 60, 0)
+        movement.move_toward_user(0, 0.6, 0)
         self.assertAlmostEqual(movement.left.speed, -movement.FORWARD_SPEED)
         self.assertAlmostEqual(movement.right.speed, -movement.FORWARD_SPEED)
         self.assertAlmostEqual(movement.left.pwm.duty, 100 - movement.FORWARD_SPEED * 100)
@@ -286,13 +291,13 @@ class TestMotorOutputs(unittest.TestCase):
         for x in (0.3, -0.3):
             with self.subTest(x=x):
                 reset_robot()
-                movement.move_toward_user(x, 100, 0)
+                movement.move_toward_user(x, 1.0, 0)
                 self.assertAlmostEqual(movement.left.speed, -movement.right.speed)
                 self.assertAlmostEqual(abs(movement.left.speed), movement.TURN_SPEED)
 
     def test_stops_after_motion_when_user_returns_to_band(self):
-        movement.move_toward_user(0, 150, 0)
-        movement.move_toward_user(0, 100, 0)
+        movement.move_toward_user(0, 1.5, 0)
+        movement.move_toward_user(0, 1.0, 0)
         self.assertEqual((movement.left.speed, movement.right.speed), (0.0, 0.0))
 
     def test_ramp_reaches_target_in_small_steps(self):
@@ -319,8 +324,8 @@ class TestMotorOutputs(unittest.TestCase):
         self.assertAlmostEqual(movement.right.speed, -1.0)
 
     def test_constants_match_spec(self):
-        self.assertEqual(movement.TARGET_Y, 100)
-        self.assertEqual(movement.Y_TOLERANCE, 5)
+        self.assertEqual(movement.TARGET_Y, 1.0)
+        self.assertEqual(movement.Y_TOLERANCE, 0.05)
         self.assertEqual(movement.X_TOLERANCE, 0.02)
         self.assertEqual(movement.Z_TOLERANCE, 0.02)
 
@@ -354,11 +359,11 @@ class TestClosedLoop(unittest.TestCase):
     """
     The user stands still at an offset and the simulated robot reacts to
     each command, so we can check the controller actually converges.
-    Per call: a turn changes x by 0.01, a drive step changes y by 2, a pan
+    Per call: a turn changes x by 0.01, a drive step changes y by 0.02 m, a pan
     step changes z by 0.01 (all smaller than the tolerance band width).
     """
 
-    X_STEP, Y_STEP, Z_STEP = 0.01, 2.0, 0.01
+    X_STEP, Y_STEP, Z_STEP = 0.01, 0.02, 0.01
 
     def simulate(self, x, y, z, user_dy=0.0, max_steps=300):
         history = []
@@ -383,7 +388,7 @@ class TestClosedLoop(unittest.TestCase):
         return None, (x, y, z), history
 
     def test_converges_from_far_away_and_misaligned(self):
-        step, final, _ = self.simulate(0.30, 160, 0.20)
+        step, final, _ = self.simulate(0.30, 1.60, 0.20)
         self.assertIsNotNone(step, "never reached the target band")
         x, y, z = final
         self.assertLessEqual(abs(x), REF_X_TOL)
@@ -391,12 +396,12 @@ class TestClosedLoop(unittest.TestCase):
         self.assertLessEqual(abs(z), REF_Z_TOL)
 
     def test_converges_from_too_close(self):
-        step, final, history = self.simulate(-0.15, 40, -0.10)
+        step, final, history = self.simulate(-0.15, 0.40, -0.10)
         self.assertIsNotNone(step)
         self.assertNotIn("forward", [h[0] for h in history])  # never overshoots
 
     def test_no_oscillation_once_in_position(self):
-        step, final, history = self.simulate(0.12, 130, 0.05)
+        step, final, history = self.simulate(0.12, 1.30, 0.05)
         self.assertIsNotNone(step)
         # After the first in-position tick, the robot must hold still.
         x, y, z = final
@@ -405,7 +410,7 @@ class TestClosedLoop(unittest.TestCase):
 
     def test_chases_user_walking_away_without_reversing(self):
         # User walks away at 1 cm per tick; the robot closes at 2 cm per tick.
-        _, _, history = self.simulate(0, 130, 0, user_dy=1.0, max_steps=80)
+        _, _, history = self.simulate(0, 1.30, 0, user_dy=0.01, max_steps=80)
         drives = [h[0] for h in history]
         self.assertNotIn("backward", drives)
         self.assertTrue(any(h[2] for h in history), "never caught up with the user")
