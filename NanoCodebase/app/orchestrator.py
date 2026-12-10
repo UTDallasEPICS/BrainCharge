@@ -116,7 +116,7 @@ class VisionWorker(Worker):
                     command = self.command_queue.get()
             except Empty:
                 # If we get empty, that means timeout has occurred & we need to capture a new frame
-                self._service.capture_frame()
+                self._service.capture_frame(emotion_inference = True, movement_inference = True, user = "Test")
                 self._event_queue.put(Message("EMOTION", self._service.get_emotion_inference()))
                 self._event_queue.put(Message("DISTANCE", self._service.get_movement_inference()))
 
