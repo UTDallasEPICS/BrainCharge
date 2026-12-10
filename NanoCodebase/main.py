@@ -4,7 +4,9 @@ import os
 import platform
 from tempfile import TemporaryDirectory
 import shutil
+import asyncio
 
+from ConversationModules.LLM.module import LLMModule
 from app.orchestrator import Orchestrator
 from app.webapp import WebAppEvents
 from ioModules.audio import AudioService
@@ -29,7 +31,8 @@ def main() -> None:
     vision_config = config.get("vision", {})
     webapp_config = config.get("webapp", {})
 
-    language_dir = Path("languageFiles") / config.get("language", "en")
+    language = config.get("language", "en")
+    language_dir = Path("languageFiles") / language
     with (language_dir / "config.json").open("r", encoding="utf-8") as file:
         language_phrases = json.load(file)
     piper_model_path:Path = next(language_dir.glob("*.onnx"))
@@ -59,6 +62,7 @@ def main() -> None:
 
         vision = VisionService(
             config=vision_config,
+            system=system,
             opencv_models_path=opencv_models_path,
             test_mode=False,
         )
@@ -68,15 +72,20 @@ def main() -> None:
             token=webapp_config.get("token"),
         )
 
+        conversation = LLMModule(
+            language=language,
+        )
+        conversation.startup()
+
         orchestrator = Orchestrator(
             language=language_phrases,
             audio_service=audio,
             vision_service=vision,
             webapp_service=webapp,
+            conversation_service=conversation,
         )
 
-    orchestrator.startup()
-
+        asyncio.run(orchestrator.startup())
 
     # temp_parent = (
     #     "/dev/shm"

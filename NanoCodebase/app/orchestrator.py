@@ -9,12 +9,14 @@ Services perform work while the orchestrator decides when that work should occur
 """
 
 # Python imports
+from asyncio import wrap_future
+from concurrent.futures import Future
 from time import monotonic
 from threading import Thread
 from dataclasses import dataclass
 from queue import Queue, ShutDown, Empty
 from enum import Enum, auto
-from typing import Any, final
+from typing import Any, final, Awaitable
 from abc import ABC, abstractmethod
 
 # Component imports
@@ -85,10 +87,10 @@ class VisionWorker(Worker):
         Reason internal loop was done is because this is essentially a background task. While we care when it runs we don't
         specifically need
     """
-    def __init__(self, vision_service: VisionService, event_queue: Queue[Message],
-                 frames_per_second:float|None = None) -> None:
-        self.frames_per_second = frames_per_second or vision_service.frames_per_second
-        super().__init__(vision_service, event_queue)
+    def __init__(self, service: VisionService, event_queue: Queue[Message],
+                 frames_per_second:float = 5) -> None:
+        self.frames_per_second = frames_per_second
+        super().__init__(service, event_queue)
 
     def set_interval(self, new_fps: float):
         """Changes the capture rate for the vision service"""
@@ -118,7 +120,7 @@ class VisionWorker(Worker):
                 # If we get empty, that means timeout has occurred & we need to capture a new frame
                 self._service.capture_frame()
                 cv2.pollKey()   # TODO: remove this import after pollKey has been implemented in vision to update the UI
-                self._event_queue.put(Message("EMOTION", self._service.get_latest_inference()))
+                self._event_queue.put(Message("EMOTION", self._service.get_emotion_inference()))
 
                 next_frame = max(next_frame + interval, monotonic())
                 continue
@@ -152,9 +154,9 @@ class VisionWorker(Worker):
                         next_frame = monotonic() + interval
 
 class AudioWorker(Worker):
-    def __init__(self, audio_service: AudioService, event_queue: Queue[Message]) -> None:
-        self._audio_service = audio_service
-        super().__init__(audio_service, event_queue)
+    def __init__(self, service: AudioService, event_queue: Queue[Message]) -> None:
+        self._audio_service = service
+        super().__init__(service, event_queue)
 
     def listen(self) -> None:
         """
@@ -164,7 +166,9 @@ class AudioWorker(Worker):
         """
         self.command_queue.put(Message("LISTEN"))
 
-    def speak(self, sentence:str)->None:
+        # self.command_queue.put(Message("LISTEN"))
+
+    def speak(self, sentence:str) -> Awaitable[None]:
         """
         Speaks input in respective language
         Args:
@@ -173,7 +177,11 @@ class AudioWorker(Worker):
         Returns:
             "SPEECH_FINISHED" Event
         """
-        self.command_queue.put(Message("SPEAK", sentence))
+        finished = Future[None]()
+        self.command_queue.put(Message("SPEAK", (sentence, finished)))
+        return wrap_future(finished)
+
+        # self.command_queue.put(Message("SPEAK", sentence))
 
     def _run(self):
         while True:
@@ -189,8 +197,10 @@ class AudioWorker(Worker):
                     self._event_queue.put(Message("TRANSCRIPT", transcript))
 
                 case "SPEAK":
-                    self._audio_service.speak(command.payload)
-                    self._event_queue.put(Message("SPEECH_FINISHED"))
+                    sentence, future = command.payload
+                    self._audio_service.speak(sentence)
+                    future.set_result(None)
+                    # self._event_queue.put(Message("SPEECH_FINISHED"))
 
             # # Get command from orcastrator
             # try:
@@ -231,9 +241,9 @@ class AudioWorker(Worker):
             #         break
 
 class WebappWorker(Worker):
-    def __init__(self, webapp_service:WebAppEvents, event_queue: Queue[Message], resync_interval:int = 30) -> None:
+    def __init__(self, service:WebAppEvents, event_queue: Queue[Message], resync_interval:int = 30) -> None:
         self._sync_interval = resync_interval
-        super().__init__(webapp_service, event_queue)
+        super().__init__(service, event_queue)
 
     def set_state(self, new_state:State) -> None:
         self.command_queue.put(Message("SEND_STATE", new_state))
@@ -270,6 +280,30 @@ class WebappWorker(Worker):
             #     if item is None:
             #         return
             #     self._post(item)
+
+class ConversationWorker(Worker):
+    def __init__(self, service:LLMModule, event_queue: Queue[Message]) -> None:
+        super().__init__(service, event_queue)
+
+    def generate(self, text:str) -> None:
+        self.command_queue.put(Message("GENERATE", text))
+
+
+
+    def _run(self) -> None:
+        while True:
+            try:
+                command = self.command_queue.get()
+            except ShutDown:
+
+                # TODO add service shutdown
+                break
+
+            match command.type:
+                case "GENERATE":
+                    reply = self._service.generate(command.payload)
+                    self._event_queue.put(Message("REPLY", reply))
+
 # endregion
 
 # Python multi-threading: https://www.geeksforgeeks.org/python/python-communicating-between-threads-set-1/
@@ -287,10 +321,11 @@ class Orchestrator:
         audio_service: AudioService,
         vision_service: VisionService,
         webapp_service: WebAppEvents,
+        conversation_service:LLMModule,
     ) -> None:
         # self.state = State.SLEEPING
         self.state = None
-        self._state_after_speech = None
+        #self._state_after_speech = None
         self.language = language
         self.wakeWords = {
             word.strip().casefold()
@@ -306,23 +341,19 @@ class Orchestrator:
         # self.vision_service = vision_service
 
         self.event_queue = Queue[Message]()
-        self.vision_worker = VisionWorker(
-            event_queue=self.event_queue,
-            vision_service=vision_service,
-            frames_per_second=5)
-
-        self.audio_worker = AudioWorker(
-            event_queue=self.event_queue,
-            audio_service=audio_service,
+        self.vision_worker = VisionWorker(service=vision_service, event_queue=self.event_queue,
+            frames_per_second=5
         )
 
-        self.webapp_worker = WebappWorker(
-            event_queue=self.event_queue,
-            webapp_service=webapp_service,
+        self.audio_worker = AudioWorker(service=audio_service, event_queue=self.event_queue)
+
+        self.webapp_worker = WebappWorker(event_queue=self.event_queue, service=webapp_service,
             resync_interval=30,
         )
 
-    def startup(self):
+        self.conversation_worker = ConversationWorker(event_queue=self.event_queue, service=conversation_service,)
+
+    async def startup(self):
         """Starts the runtime loop for the orchestrator"""
         self.change_state(State.SLEEPING)
 
@@ -341,8 +372,9 @@ class Orchestrator:
                         # print(event.payload.strip().casefold(), self.wakeWords)
                         if event.payload.strip(" .,!?").casefold() in self.wakeWords:
                             # Speak greeting (which will trigger speach finished and then trigger state change)
-                            self._state_after_speech = State.ACTIVE
-                            self.audio_worker.speak(self.language["greeting"])
+                            # self._state_after_speech = State.ACTIVE
+                            await self.audio_worker.speak(self.language["greeting"])
+                            self.change_state(State.ACTIVE)
                         else:
                             self.audio_worker.listen()
                     # case (State.SLEEPING, "SPEECH_FINISHED"):
@@ -353,11 +385,21 @@ class Orchestrator:
                     case (State.ACTIVE, "TRANSCRIPT"):
                         if event.payload.strip(" .,!?").casefold() in self.sleepWords:
                             # Speak greeting (which will trigger speach finished and then trigger state change)
-                            self._state_after_speech = State.SLEEPING
-                            self.audio_worker.speak(self.language["shutdown"])
+                            # self._state_after_speech = State.SLEEPING
+                            # self.audio_worker.speak(self.language["shutdown"])
+
+                            await self.audio_worker.speak(self.language["shutdown"])
+                            self.change_state(State.SLEEPING)
+
                         else:
-                            # TODO: Process transcript with conversation service
-                            self.audio_worker.speak("Placeholder speach") # TODO: Change to speak conversation output
+                            # TODO: Process transcript with conversation service\
+                            self.conversation_worker.generate(event.payload)
+                            # await self.audio_worker.speak("Placeholder speach") # TODO: Change to speak conversation output
+                            # self.audio_worker.listen()
+
+                    case (State.ACTIVE, "REPLY"):
+                        await self.audio_worker.speak(event.payload)
+                        self.audio_worker.listen()
 
                     # case (State.ACTIVE, "SPEECH_FINISHED"):
                     #     self.audio_worker.listen()
@@ -367,15 +409,15 @@ class Orchestrator:
                         pass
                     # endregion
 
-                    case (_, "SPEECH_FINISHED"):
-                        # This feels dirty. Not 100% sure why but my gut tells me this couples the entire workflow to audio
-                        next_state = self._state_after_speech
-                        self._state_after_speech = None
-
-                        if next_state is None:
-                            self.audio_worker.listen()
-                        else:
-                            self.change_state(next_state)
+                    # case (_, "SPEECH_FINISHED"):
+                    #     # This feels dirty. Not 100% sure why but my gut tells me this couples the entire workflow to audio
+                    #     next_state = self._state_after_speech
+                    #     self._state_after_speech = None
+                    #
+                    #     if next_state is None:
+                    #         self.audio_worker.listen()
+                    #     else:
+                    #         self.change_state(next_state)
 
                     case _:  # Unhandled events
                         raise RuntimeError(f"Unexpected message\n{self.state} | {event.type}: {event.payload}")
@@ -433,6 +475,7 @@ class Orchestrator:
             case State.SLEEPING:
                 print("[Orchestrator] Entering SLEEPING state")
                 self.vision_worker.disable()
+                self.conversation_worker.disable()
                 print("[Orchestrator-Sleep] Awaiting wake word...")
                 self.audio_worker.listen()
 

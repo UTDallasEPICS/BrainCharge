@@ -153,6 +153,7 @@ class LLMModule:
         previous = memory.load_summary(self.user_id)
 
         try:
+            # noinspection PyTypeChecker
             response = runtime.llm.create_chat_completion(
                 [
                     {"role": "system", "content": SUMMARY_PROMPT},

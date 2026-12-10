@@ -41,8 +41,8 @@ class VisionService:
 
         self._backend = backend.get(system)
 
-        camera_config: dict[str, Any] = config.get("camera")
-        emotion_classification_config: dict[str, Any] = config.get("emotion_classification")
+        camera_config: dict[str, Any] = config.get("camera", {})
+        emotion_classification_config: dict[str, Any] = config.get("emotion_classification", {})
 
         self.resolution_width = int(camera_config.get("resolution_width", RESOLUTION_WIDTH))
         self.resolution_height = int(camera_config.get("resolution_height", RESOLUTION_HEIGHT))
