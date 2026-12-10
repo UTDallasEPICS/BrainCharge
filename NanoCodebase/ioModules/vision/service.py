@@ -94,6 +94,7 @@ class VisionService:
         if len(user) == 0:
             if self.test_mode:
                 cv2.imshow(self.window, bgr_frame)
+                cv2.pollKey()
             return
 
         results = self.engine.recognize(bgr_frame)
@@ -104,6 +105,8 @@ class VisionService:
                 break
 
         if recognition is None:
+            cv2.imshow(self.window, bgr_frame)
+            cv2.pollKey()
             return
         
         x1, y1, x2, y2 = recognition.bbox

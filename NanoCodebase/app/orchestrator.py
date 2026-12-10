@@ -87,6 +87,7 @@ class VisionWorker(Worker):
     """
     def __init__(self, vision_service: VisionService, event_queue: Queue[Message],
                  frames_per_second:float|None = None) -> None:
+        self._service = vision_service
         self.frames_per_second = frames_per_second or vision_service.frames_per_second
         super().__init__(vision_service, event_queue)
 
@@ -99,7 +100,6 @@ class VisionWorker(Worker):
         self.command_queue.put(Message("GET"))
 
     def _run(self):
-        import cv2  # TODO: remove this import after pollKey has been implemented in vision to update the UI
         enabled = False
         next_frame = monotonic()    # https://salivity.github.io/python/article/python-time-time-vs-monotonic-vs-perf-counter
         interval = 1 / self.frames_per_second
@@ -117,8 +117,8 @@ class VisionWorker(Worker):
             except Empty:
                 # If we get empty, that means timeout has occurred & we need to capture a new frame
                 self._service.capture_frame()
-                cv2.pollKey()   # TODO: remove this import after pollKey has been implemented in vision to update the UI
-                self._event_queue.put(Message("EMOTION", self._service.get_latest_inference()))
+                self._event_queue.put(Message("EMOTION", self._service.get_emotion_inference()))
+                self._event_queue.put(Message("DISTANCE", self._service.get_movement_inference()))
 
                 next_frame = max(next_frame + interval, monotonic())
                 continue
@@ -364,6 +364,9 @@ class Orchestrator:
 
                     case (State.ACTIVE, "EMOTION"):
                         # TODO: Forward emotion to conversation worker
+                        pass
+                    case (State.ACTIVE, "DISTANCE"):
+                        # TODO: Forward distance to movement worker
                         pass
                     # endregion
 
