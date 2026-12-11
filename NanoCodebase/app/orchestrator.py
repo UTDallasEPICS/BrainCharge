@@ -11,6 +11,7 @@ Services perform work while the orchestrator decides when that work should occur
 # Python imports
 from asyncio import wrap_future
 from concurrent.futures import Future
+from contextlib import ExitStack
 from time import monotonic
 from threading import Thread
 from dataclasses import dataclass
@@ -24,7 +25,9 @@ from ConversationModules.LLM.module import LLMModule
 from ioModules.audio import AudioService
 from ioModules.vision import VisionService
 # from conversationModules.llm.module import LLMModule
-from app.webapp import WebAppEvents
+from app.webapp import WebAppEvents, RobotState, Expression
+from app.emotion_map import emotion_to_expression
+
 
 class State(Enum):
     EXIT = auto()
@@ -246,7 +249,15 @@ class WebappWorker(Worker):
         super().__init__(service, event_queue)
 
     def set_state(self, new_state:State) -> None:
-        self.command_queue.put(Message("SEND_STATE", new_state))
+        webapp_state = {
+            State.ACTIVE: RobotState.ACTIVE,
+            State.SLEEPING: RobotState.SLEEPING,
+        }.get(new_state)
+
+        if webapp_state is not None:
+            self.command_queue.put(Message("SEND_STATE", webapp_state))
+
+        # self.command_queue.put(Message("SEND_STATE", new_state))
 
     def change_expression(self, new_expression):
         self.command_queue.put(Message("SEND_EXPRESSION", new_expression))
@@ -287,8 +298,6 @@ class ConversationWorker(Worker):
 
     def generate(self, text:str) -> None:
         self.command_queue.put(Message("GENERATE", text))
-
-
 
     def _run(self) -> None:
         while True:
@@ -406,7 +415,13 @@ class Orchestrator:
 
                     case (State.ACTIVE, "EMOTION"):
                         # TODO: Forward emotion to conversation worker
-                        pass
+                        predictions = event.payload
+                        if predictions:
+                            top = predictions[0]
+                            expression = emotion_to_expression(top["emotion"], top["confidence"])
+                            if expression is not None:
+                                self.webapp_worker.change_expression(expression)
+
                     # endregion
 
                     # case (_, "SPEECH_FINISHED"):
@@ -422,9 +437,11 @@ class Orchestrator:
                     case _:  # Unhandled events
                         raise RuntimeError(f"Unexpected message\n{self.state} | {event.type}: {event.payload}")
         finally:
-            self.vision_worker.cleanup()
-            self.audio_worker.cleanup()
-
+            with ExitStack() as cleanup:
+                cleanup.callback(self.webapp_worker.cleanup)
+                cleanup.callback(self.conversation_worker.cleanup)
+                cleanup.callback(self.vision_worker.cleanup)
+                cleanup.callback(self.audio_worker.cleanup)
             # if event.type == "ERR":
             #     print(f"Worker failure: {event.payload}")
             #     self.change_state(State.EXIT)
