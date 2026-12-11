@@ -12,7 +12,7 @@ from .config import system_name
 def open_camera(
     width: int = 640,
     height: int = 480,
-    total_indices: int = 3
+    total_indices: int = 20
 ) -> cv2.VideoCapture:
     """
     Open a webcam with the platform-appropriate backend.

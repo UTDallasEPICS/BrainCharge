@@ -92,6 +92,7 @@ class VisionWorker(Worker):
     """
     def __init__(self, service: VisionService, event_queue: Queue[Message],
                  frames_per_second:float = 5) -> None:
+        self._service = service
         self.frames_per_second = frames_per_second
         super().__init__(service, event_queue)
 
@@ -104,7 +105,6 @@ class VisionWorker(Worker):
         self.command_queue.put(Message("GET"))
 
     def _run(self):
-        import cv2  # TODO: remove this import after pollKey has been implemented in vision to update the UI
         enabled = False
         next_frame = monotonic()    # https://salivity.github.io/python/article/python-time-time-vs-monotonic-vs-perf-counter
         interval = 1 / self.frames_per_second
@@ -121,9 +121,9 @@ class VisionWorker(Worker):
                     command = self.command_queue.get()
             except Empty:
                 # If we get empty, that means timeout has occurred & we need to capture a new frame
-                self._service.capture_frame()
-                cv2.pollKey()   # TODO: remove this import after pollKey has been implemented in vision to update the UI
+                self._service.capture_frame(emotion_inference = True, movement_inference = True, user = "Test")
                 self._event_queue.put(Message("EMOTION", self._service.get_emotion_inference()))
+                self._event_queue.put(Message("DISTANCE", self._service.get_movement_inference()))
 
                 next_frame = max(next_frame + interval, monotonic())
                 continue
@@ -420,13 +420,18 @@ class Orchestrator:
                     #     self.audio_worker.listen()
 
                     case (State.ACTIVE, "EMOTION"):
-                        # TODO: Forward emotion to conversation worker
                         predictions = event.payload
                         if predictions:
                             top = predictions[0]
                             expression = emotion_to_expression(top["emotion"], top["confidence"])
                             if expression is not None:
                                 self.webapp_worker.change_expression(expression)
+
+                        # TODO: Forward emotion to conversation worker
+
+                    case (State.ACTIVE, "DISTANCE"):
+                        # TODO: Forward distance to movement worker
+                        pass
 
                     # endregion
 

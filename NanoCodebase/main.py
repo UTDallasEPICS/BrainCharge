@@ -64,7 +64,7 @@ def main() -> None:
             config=vision_config,
             system=system,
             opencv_models_path=opencv_models_path,
-            test_mode=False,
+            test_mode=True,
         )
 
         webapp = WebAppEvents(

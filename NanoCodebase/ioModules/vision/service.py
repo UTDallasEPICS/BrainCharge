@@ -41,8 +41,8 @@ class VisionService:
 
         self._backend = backend.get(system)
 
-        camera_config: dict[str, Any] = config.get("camera", {})
-        emotion_classification_config: dict[str, Any] = config.get("emotion_classification", {})
+        camera_config: dict[str, Any] = config.get("camera")
+        emotion_classification_config: dict[str, Any] = config.get("emotion_classification")
 
         self.resolution_width = int(camera_config.get("resolution_width", RESOLUTION_WIDTH))
         self.resolution_height = int(camera_config.get("resolution_height", RESOLUTION_HEIGHT))
@@ -94,6 +94,7 @@ class VisionService:
         if len(user) == 0:
             if self.test_mode:
                 cv2.imshow(self.window, bgr_frame)
+                cv2.pollKey()
             return
 
         results = self.engine.recognize(bgr_frame)
@@ -104,6 +105,8 @@ class VisionService:
                 break
 
         if recognition is None:
+            cv2.imshow(self.window, bgr_frame)
+            cv2.pollKey()
             return
         
         x1, y1, x2, y2 = recognition.bbox
