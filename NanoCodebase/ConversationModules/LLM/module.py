@@ -171,7 +171,7 @@ class LLMModule:
             summary = response["choices"][0]["message"]["content"].strip()
             if summary:
                 memory.save_summary(summary, self.user_id)
-                print("[Conversation-LLM] Long-term memory updated.")
+                print(f"[Conversation-LLM] Long-term memory updated.\n{summary}")
         except Exception as error:
             print(f"[Conversation-LLM] Failed to update memory: {error}")
 

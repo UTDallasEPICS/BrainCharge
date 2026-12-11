@@ -304,8 +304,7 @@ class ConversationWorker(Worker):
             try:
                 command = self.command_queue.get()
             except ShutDown:
-
-                # TODO add service shutdown
+                self._service.shutdown()
                 break
 
             match command.type:
@@ -337,7 +336,7 @@ class Orchestrator:
         #self._state_after_speech = None
         self.language = language
         self.wakeWords = {
-            word.strip().casefold()
+            word.strip(" .,!?").casefold()
             for word in language["wake_word"]
         }
 
@@ -388,20 +387,27 @@ class Orchestrator:
                             self.audio_worker.listen()
                     # case (State.SLEEPING, "SPEECH_FINISHED"):
                     #     self.change_state(State.ACTIVE)
+                    case(State.SLEEPING, "EMOTION"):
+                        # TODO Instead of discarding the event, make sure the vision worker is properly finished &
+                        #  closed so that this isn't an event that can be passed
+                        pass
                     # endregion
 
                     # region Active
                     case (State.ACTIVE, "TRANSCRIPT"):
-                        if event.payload.strip(" .,!?").casefold() in self.sleepWords:
+                        userSpeach = event.payload.strip(" .,!?").casefold()
+                        print(userSpeach)
+                        if userSpeach in self.sleepWords:
                             # Speak greeting (which will trigger speach finished and then trigger state change)
                             # self._state_after_speech = State.SLEEPING
                             # self.audio_worker.speak(self.language["shutdown"])
 
                             await self.audio_worker.speak(self.language["shutdown"])
                             self.change_state(State.SLEEPING)
-
+                        elif userSpeach == "[blank_audio]":
+                            await self.audio_worker.speak(self.language["empty_response"])
                         else:
-                            # TODO: Process transcript with conversation service\
+                            # TODO: Process transcript with conversation service
                             self.conversation_worker.generate(event.payload)
                             # await self.audio_worker.speak("Placeholder speach") # TODO: Change to speak conversation output
                             # self.audio_worker.listen()

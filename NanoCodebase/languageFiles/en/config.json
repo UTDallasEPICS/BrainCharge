@@ -3,8 +3,8 @@
     "companion"
   ],
   "sleep_word": [
-    "bye, companion",
-    "bye companion"
+    "bye companion",
+    "goodbye companion"
   ],
 
   "greeting" : "Yes, I'm here. How can I help you?",
